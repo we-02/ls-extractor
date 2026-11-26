@@ -12,9 +12,9 @@ const info = m => console.info('[extractor] ' + m);
 const err  = m => console.error('[extractor] ' + m);
 function log(msg) { console.log('[extractor] ' + msg); }
 
-// ── File drops ────────────────────────────────────────────────────────────────
+// ── File inputs ───────────────────────────────────────────────────────────────
 function setupDrop(dropId, inputId, nameId, key, label) {
-  const dz  = document.getElementById(dropId);   // may be null (plain HTML has no dropzone divs)
+  const dz  = document.getElementById(dropId);
   const inp = document.getElementById(inputId);
   const nm  = document.getElementById(nameId);
   if (!inp) return;
@@ -25,10 +25,8 @@ function setupDrop(dropId, inputId, nameId, key, label) {
     if (dz) dz.classList.add('done');
     state[key] = key==='wasmBytes' ? new Uint8Array(await f.arrayBuffer()) : await f.text();
     log(`Loaded ${label}: ${((state[key].length||state[key].byteLength)/1024).toFixed(0)} KB`);
-    checkReady();
   };
   inp.addEventListener('change', e => handle(e.target.files[0]));
-  // Drag-and-drop — only wire if a dropzone wrapper div actually exists
   if (dz) {
     dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag'); });
     dz.addEventListener('dragleave', ()  => dz.classList.remove('drag'));
@@ -37,7 +35,6 @@ function setupDrop(dropId, inputId, nameId, key, label) {
 }
 setupDrop('dz-wasm',  'file-wasm',  'wasm-name',  'wasmBytes', 'classroom.wasm');
 setupDrop('dz-worker','file-worker','worker-name','workerText','worker.js');
-function checkReady() { document.getElementById('btn-extract').disabled = !(state.wasmBytes && state.workerText); }
 
 // ── PNG from WASM ─────────────────────────────────────────────────────────────
 function extractPng(wasm) {
@@ -180,61 +177,54 @@ async function testSign(email, customerId, userGuid, png) {
   return `${h}.${p}.${b64u(new Uint8Array(sig))}`;
 }
 
-// ── Extract button ────────────────────────────────────────────────────────────
-document.getElementById('btn-extract').addEventListener('click', async () => {
-  log('Extracting...');
-  document.getElementById('btn-extract').disabled = true;
+// ── Generate config (extract + sign + preview) ────────────────────────────────
+document.getElementById('btn-generate').addEventListener('click', async () => {
+  const email = document.getElementById('in-email').value.trim();
+  if (!state.wasmBytes) { warn('Select classroom.wasm first'); return; }
+  if (!state.workerText) { warn('Select worker.js first'); return; }
+  if (!email)            { warn('Enter your school email first'); return; }
 
+  // Extract PNG from WASM
   const png = extractPng(state.wasmBytes);
   if (!png) { err('No PNG found in WASM'); return; }
   state.pngBytes = png;
-  ok(`PNG: ${png.length} bytes${png.length===48116?' (exact match)':' (different size — may still work)'}`);
+  log(`PNG: ${png.length} bytes`);
 
-  document.getElementById('btn-extract').disabled = false;
+  // Extract constants from worker.js
   const c = extractConstants(state.workerText);
-  ok(`API key:     ${c.api_key||'not found'}`);
-  ok(`Customer ID: ${c.customer_id||'not found'}`);
-  ok(`Version:     ${c.version||'unknown'}`);
+  log(`API key: ${c.api_key||'not found'}`);
+  log(`Customer ID: ${c.customer_id||'not found'}`);
+  log(`Version: ${c.version||'unknown'}`);
 
+  // Build config
   state.config = {
-    api_key:        c.api_key       || '',
-    customer_id:    c.customer_id   || '',
-    api_uri:        c.api_uri       || 'https://devices.classroom.relay.school',
-    ably_auth_url:  c.ably_auth_url || 'https://ably.lightspeedsystems.app/auth-token',
-    ably_endpoint:  'lightspeed',
-    ably_fallbacks: c.ably_fallbacks|| ['a-fallback-lightspeed.ably.io','b-fallback-lightspeed.ably.io','c-fallback-lightspeed.ably.io'],
-    version:        c.version       || '',
-    email:          '',
-    user_guid:      '',
+    api_key:         c.api_key        || '',
+    customer_id:     c.customer_id    || '',
+    api_uri:         c.api_uri        || 'https://devices.classroom.relay.school',
+    ably_auth_url:   c.ably_auth_url  || 'https://ably.lightspeedsystems.app/auth-token',
+    ably_endpoint:   'lightspeed',
+    ably_fallbacks:  c.ably_fallbacks || ['a-fallback-lightspeed.ably.io','b-fallback-lightspeed.ably.io','c-fallback-lightspeed.ably.io'],
+    version:         c.version        || '',
+    email,
+    user_guid:       '',
+    channel:         `${c.customer_id||''}:${email}`,
     signing_png_b64: uint8ToBase64(state.pngBytes),
   };
 
-  document.getElementById('card-identity').style.display='block';
-  log('\nEnter your email + GUID below, then download.');
-});
-
-// ── Generate config ───────────────────────────────────────────────────────────
-document.getElementById('btn-generate').addEventListener('click', async () => {
-  const email = document.getElementById('in-email').value.trim();
-  if (!email)          { warn('Email required'); return; }
-  if (!state.pngBytes) { warn('Extract files first'); return; }
-
-  state.config.email   = email;
-  state.config.channel = `${state.config.customer_id}:${email}`;
-  // user_guid left blank — extension fetches it from /policy on first connect
-
+  // Verify PNG signing algorithm
   try {
     await testSign(email, state.config.customer_id, 'pending', state.pngBytes);
-    ok('PNG verified ✓ — signing algorithm confirmed correct');
     state.config._png_verified = true;
-  } catch(e) { warn('PNG test: '+e.message); }
+    log('PNG signing verified');
+  } catch(e) { warn('PNG verification failed: ' + e.message); }
 
-  document.getElementById('card-output').style.display='block';
+  // Show preview (truncate PNG for readability)
   const preview = { ...state.config };
-  // Truncate PNG for display only
-  if (preview.signing_png_b64) preview.signing_png_b64 = `<${state.pngBytes.length} bytes, base64 encoded>`;
-  document.getElementById('config-preview').textContent = JSON.stringify(preview, null, 2);
-  ok(`Config ready — ${state.pngBytes.length} byte PNG embedded · download and upload via extension popup.`);
+  if (preview.signing_png_b64) preview.signing_png_b64 = `<${state.pngBytes.length} bytes embedded>`;
+  const previewEl = document.getElementById('config-preview');
+  previewEl.textContent = JSON.stringify(preview, null, 2);
+  previewEl.style.display = 'block';
+  document.getElementById('dl-row').style.display = 'block';
 });
 
 // ── Downloads ─────────────────────────────────────────────────────────────────
