@@ -179,10 +179,8 @@ async function testSign(email, customerId, userGuid, png) {
 
 // ── Generate config (extract + sign + preview) ────────────────────────────────
 document.getElementById('btn-generate').addEventListener('click', async () => {
-  const email = document.getElementById('in-email').value.trim();
-  if (!state.wasmBytes) { warn('Select classroom.wasm first'); return; }
+  if (!state.wasmBytes)  { warn('Select classroom.wasm first'); return; }
   if (!state.workerText) { warn('Select worker.js first'); return; }
-  if (!email)            { warn('Enter your school email first'); return; }
 
   // Extract PNG from WASM
   const png = extractPng(state.wasmBytes);
@@ -196,7 +194,7 @@ document.getElementById('btn-generate').addEventListener('click', async () => {
   log(`Customer ID: ${c.customer_id||'not found'}`);
   log(`Version: ${c.version||'unknown'}`);
 
-  // Build config
+  // Build config — email is auto-detected from Google token when pasted in extension
   state.config = {
     api_key:         c.api_key        || '',
     customer_id:     c.customer_id    || '',
@@ -205,15 +203,12 @@ document.getElementById('btn-generate').addEventListener('click', async () => {
     ably_endpoint:   'lightspeed',
     ably_fallbacks:  c.ably_fallbacks || ['a-fallback-lightspeed.ably.io','b-fallback-lightspeed.ably.io','c-fallback-lightspeed.ably.io'],
     version:         c.version        || '',
-    email,
-    user_guid:       '',
-    channel:         `${c.customer_id||''}:${email}`,
     signing_png_b64: uint8ToBase64(state.pngBytes),
   };
 
   // Verify PNG signing algorithm
   try {
-    await testSign(email, state.config.customer_id, 'pending', state.pngBytes);
+    await testSign('verify@test', state.config.customer_id, 'pending', state.pngBytes);
     state.config._png_verified = true;
     log('PNG signing verified');
   } catch(e) { warn('PNG verification failed: ' + e.message); }
