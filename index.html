@@ -1,0 +1,110 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classroom Admin — Config Generator</title>
+
+  <style>
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 14px;
+      color: #222;
+      background: #f7f7f7;
+      margin: 24px;
+      line-height: 1.5;
+    }
+
+    h1, h2, h3 {
+      font-family: Arial, Helvetica, sans-serif;
+      color: #222;
+    }
+
+    input, button, textarea, select {
+      font: inherit;
+      margin: 4px 0;
+    }
+
+    button {
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+
+    input[type="file"],
+    input[type="email"] {
+      padding: 5px;
+    }
+
+    hr {
+      border: 0;
+      border-top: 1px solid #ddd;
+      margin: 18px 0;
+    }
+
+    pre, code {
+      font-family: Consolas, monospace;
+      font-size: 13px;
+    }
+
+    #config-preview,
+    #log {
+      background: #fff;
+      border: 1px solid #ddd;
+      padding: 10px;
+      overflow-wrap: anywhere;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>Classroom Admin — Config Generator</h1>
+  <p>Select the required files, extract the configuration, and generate your config.</p>
+
+  <hr>
+
+  <h2>1. Select Files</h2>
+
+  <h3>classroom.wasm</h3>
+  <input type="file" id="file-wasm" accept=".wasm">
+  <span id="wasm-name">No file selected</span>
+
+  <h3>worker.js</h3>
+  <input type="file" id="file-worker" accept=".js">
+  <span id="worker-name">No file selected</span>
+
+  <p>
+    <button id="btn-extract" type="button" disabled>Extract Constants</button>
+  </p>
+
+  <hr>
+
+  <div id="card-identity">
+    <h2>2. School Identity</h2>
+    <label for="in-email">School email:</label><br>
+    <input
+      type="email"
+      id="in-email"
+      placeholder="name@school.edu"
+      size="35"
+    >
+  </div>
+
+  <hr>
+
+  <div id="card-output">
+    <h2>3. Generate Config</h2>
+
+    <button id="btn-generate" type="button">Generate Config</button>
+
+    <h3>Config Preview</h3>
+    <pre id="config-preview">Your generated config will appear here.</pre>
+
+    <p>
+      <button id="btn-dl-both" type="button">Download Config</button>
+    </p>
+  </div>
+
+  <script src="extractor.js"></script>
+</body>
+</html>
